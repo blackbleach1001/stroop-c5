@@ -403,7 +403,7 @@ $("addCodes").addEventListener("click",async()=>{
   for(const r of found){if(rows[r.id])continue;r.t=Date.now();rows[r.id]=r;added++;
     if(storeMode==="db"){try{await db.collection("wyniki").doc(r.id).set(r)}catch(e){storeMode="local"}}}
   saveLocal();render();$("codes").value="";
-  msg("addMsg",found.length?`Dodano ${added}, pominięto powtórzone: ${found.length-added}.`:"Nie znaleziono kodu. Kod zaczyna się od STR1-.");
+  msg("addMsg",found.length?`Dodano ${added}, pominięto powtórzone: ${found.length-added}.`:"Nie znaleziono kodu. Kod zaczyna się od STR2-.");
 });
 $("tbl").addEventListener("click",async e=>{const id=e.target.dataset&&e.target.dataset.del;if(!id)return;
   const b=e.target;if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="usuń?";setTimeout(()=>{b.dataset.armed="";b.textContent="×"},3000);return}
