@@ -352,7 +352,7 @@ const fmtP=p=>p<.001?"p < 0,001":"p = "+p.toFixed(3).replace("0.",",").replace(/
 
 let rows={},db=null,storeMode="local";
 const FORM_POST="https://docs.google.com/forms/d/e/1FAIpQLSdpcSPuBDmoqnEhngPPQmtkFUnN2TCLc4JaCPsZpCEZulyoVw/formResponse";
-const FORM_ENTRY="";
+const FORM_ENTRY="entry.230579644";
 const SHEET_ID="1UJMI0iSNIfzdy5EEr8nZNSsUmlUdbL7-crHyf3WnJWc";
 let hidden={};try{hidden=JSON.parse(localStorage.getItem("stroop_hidden")||"{}")}catch(e){}
 function saveHidden(){try{localStorage.setItem("stroop_hidden",JSON.stringify(hidden))}catch(e){}}
