@@ -190,7 +190,7 @@ th{font-family:var(--sans);font-size:11px;font-weight:600;text-transform:upperca
   <p id="rEff" hidden></p>
   <section class="step">
     <h2>Kod wyniku</h2>
-    <p>Skopiuj kod i wyślij go na czat grupy.</p>
+    <p id="sendNote">Skopiuj kod i wyślij go na czat grupy.</p>
     <div class="code" id="code"></div>
     <button class="btn" id="copy" type="button">Kopiuj kod</button>
     <p class="note" id="copyMsg" hidden></p>
@@ -319,6 +319,10 @@ function finish(){
   $("rEff").textContent="Co oznaczają te liczby, wyjaśnimy za chwilę. Nie zdradzaj ich jeszcze osobom, które nie skończyły.";
   $("code").textContent=code;
   try{localStorage.setItem("stroop_last",code)}catch(e){}
+  const sn=$("sendNote");
+  if(FORM_ENTRY){sn.textContent="Zapisywanie wyniku…";
+    sendCode(code).then(()=>{sn.textContent="Wynik został zapisany automatycznie. Nie musisz nic wysyłać. Kod poniżej zachowaj na wszelki wypadek."},
+      ()=>{sn.textContent="Nie udało się zapisać wyniku automatycznie. Skopiuj kod i wyślij go na czat grupy."})}
   show("done");
 }
 $("copy").addEventListener("click",()=>{const c=$("code").textContent,m=$("copyMsg");
@@ -347,6 +351,31 @@ const fmt=(v,d=0)=>v.toFixed(d).replace(".",",");
 const fmtP=p=>p<.001?"p < 0,001":"p = "+p.toFixed(3).replace("0.",",").replace(/^,/,"0,");
 
 let rows={},db=null,storeMode="local";
+const FORM_POST="https://docs.google.com/forms/d/e/1FAIpQLSdpcSPuBDmoqnEhngPPQmtkFUnN2TCLc4JaCPsZpCEZulyoVw/formResponse";
+const FORM_ENTRY="";
+const SHEET_ID="1UJMI0iSNIfzdy5EEr8nZNSsUmlUdbL7-crHyf3WnJWc";
+let hidden={};try{hidden=JSON.parse(localStorage.getItem("stroop_hidden")||"{}")}catch(e){}
+function saveHidden(){try{localStorage.setItem("stroop_hidden",JSON.stringify(hidden))}catch(e){}}
+function sendCode(code){
+  if(!FORM_ENTRY)return Promise.reject();
+  const body=new URLSearchParams();body.append(FORM_ENTRY,code);
+  return fetch(FORM_POST,{method:"POST",mode:"no-cors",body});
+}
+function pullSheet(){return new Promise((ok,bad)=>{
+  const cb="__sheet"+Date.now(),s=document.createElement("script");
+  const t=setTimeout(()=>{cleanup();bad()},12000);
+  function cleanup(){clearTimeout(t);delete window[cb];s.remove()}
+  window[cb]=d=>{cleanup();try{const txt=(d.table.rows||[]).map(r=>(r.c||[]).map(c=>c&&c.v!=null?String(c.v):"").join(" ")).join("\n");ok(parseCodes(txt))}catch(e){bad()}};
+  s.onerror=()=>{cleanup();bad()};
+  s.src=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${cb}&_=${Date.now()}`;
+  document.head.appendChild(s);})}
+async function syncSheet(){
+  try{const found=await pullSheet();let added=0;
+    for(const r of found){if(rows[r.id]||hidden[r.id])continue;r.t=Date.now();rows[r.id]=r;added++}
+    if(added){saveLocal();render()}
+    const n=$("storeNote");n.hidden=false;n.textContent=`Kody pobierane automatycznie z arkusza Google (ostatnio: ${new Date().toLocaleTimeString("pl-PL")}). Ręczne wklejanie nadal działa.`;
+  }catch(e){const n=$("storeNote");n.hidden=false;n.textContent="Nie udało się pobrać arkusza Google. Sprawdź udostępnianie arkusza albo wklej kody ręcznie."}
+}
 function parseCodes(txt){const re=/STR([12])-([A-Z0-9]{4})-(\d{1,2})-([KMIN])-(?:([TN])-)?(\d{1,4})-(\d{1,4})-(\d{1,4})-(\d{1,2})-(\d{1,2})-(\d{1,2})/g,out=[];let m;
   while((m=re.exec(txt.toUpperCase()))){if(m[1]==="2"&&!m[5])continue;
     out.push({id:m[2],age:+m[3],sex:m[4],cv:m[5]||"?",mz:+m[6],mn:+m[7],mx:+m[8],ez:+m[9],en:+m[10],ex:+m[11]})}return out}
@@ -400,14 +429,14 @@ function msg(id,t){const m=$(id);m.hidden=false;m.textContent=t}
 
 $("addCodes").addEventListener("click",async()=>{
   const found=parseCodes($("codes").value);let added=0;
-  for(const r of found){if(rows[r.id])continue;r.t=Date.now();rows[r.id]=r;added++;
+  for(const r of found){delete hidden[r.id];if(rows[r.id])continue;r.t=Date.now();rows[r.id]=r;added++;
     if(storeMode==="db"){try{await db.collection("wyniki").doc(r.id).set(r)}catch(e){storeMode="local"}}}
-  saveLocal();render();$("codes").value="";
+  saveLocal();saveHidden();render();$("codes").value="";
   msg("addMsg",found.length?`Dodano ${added}, pominięto powtórzone: ${found.length-added}.`:"Nie znaleziono kodu. Kod zaczyna się od STR2-.");
 });
 $("tbl").addEventListener("click",async e=>{const id=e.target.dataset&&e.target.dataset.del;if(!id)return;
   const b=e.target;if(b.dataset.armed!=="1"){b.dataset.armed="1";b.textContent="usuń?";setTimeout(()=>{b.dataset.armed="";b.textContent="×"},3000);return}
-  delete rows[id];saveLocal();if(storeMode==="db"){try{await db.collection("wyniki").doc(id).delete()}catch(e){}}render()});
+  delete rows[id];hidden[id]=1;saveHidden();saveLocal();if(storeMode==="db"){try{await db.collection("wyniki").doc(id).delete()}catch(e){}}render()});
 $("copyApa").addEventListener("click",()=>{const t=$("apa").innerText+"\n"+$("sample").innerText;
   try{navigator.clipboard.writeText(t).then(()=>msg("panelMsg","Skopiowano opis."),()=>msg("panelMsg","Zaznacz tekst i skopiuj ręcznie."))}catch(e){msg("panelMsg","Zaznacz tekst i skopiuj ręcznie.")}});
 $("csvBtn").addEventListener("click",async()=>{
@@ -422,6 +451,7 @@ async function startPanel(){
   try{rows=JSON.parse(localStorage.getItem("stroop_rows")||"{}")}catch(e){rows={}}
   render();
   $("storeNote").textContent="Wyniki zapisane tylko w tej przeglądarce.";
+  syncSheet();setInterval(syncSheet,20000);
   try{
     db=await window.claude?.use?.("db");
     if(!db)return;
